@@ -1082,6 +1082,8 @@ func (s *knowledgeService) processChunks(ctx context.Context,
 	// Calculate storage size required for embeddings
 	span.AddEvent("estimate storage size")
 	totalStorageSize := retrieveEngine.EstimateStorageSize(ctx, embeddingModel, indexInfoList)
+	// 已禁用存储配额检查以支持大文件上传
+	/*
 	if tenantInfo.StorageQuota > 0 {
 		// Re-fetch tenant storage information
 		tenantInfo, err = s.tenantRepo.GetTenantByID(ctx, tenantInfo.ID)
@@ -1103,6 +1105,7 @@ func (s *knowledgeService) processChunks(ctx context.Context,
 			return
 		}
 	}
+	*/
 
 	// Save chunks to database
 	span.AddEvent("create chunks")

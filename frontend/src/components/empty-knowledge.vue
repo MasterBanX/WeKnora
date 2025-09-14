@@ -4,8 +4,8 @@
     <div class="empty">
         <img class="empty-img" src="@/assets/img/upload.svg" alt="">
         <span class="empty-txt">知识为空，拖放上传</span>
-        <span class="empty-type-txt">pdf、doc 格式文件，不超过10M</span>
-        <span class="empty-type-txt">text、markdown格式文件，不超过200K</span>
+        <span class="empty-type-txt">pdf、doc 格式文件</span>
+        <span class="empty-type-txt">text、markdown格式文件</span>
     </div>
 </template>
 <style scoped lang="less">

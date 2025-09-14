@@ -13,7 +13,7 @@
                     </div>
                     <span class="menu_title">{{ item.title }}</span>
                 </div>
-                <t-popup overlayInnerClassName="upload-popup" class="placement top center" content="上传知识"
+                <t-popup overlayInnerClassName="upload-popup" class="placement top center" content="上传文档"
                     placement="top" show-arrow destroy-on-close>
                     <div class="upload-file-wrap" @click="uploadFile" variant="outline"
                         v-if="item.path == 'knowledgeBase'">

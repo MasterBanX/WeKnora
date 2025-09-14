@@ -79,8 +79,8 @@ logger.info("Initializing server logging")
 # Initialize request ID logging
 init_logging_request_id()
 
-# Set max message size to 50MB
-MAX_MESSAGE_LENGTH = 50 * 1024 * 1024
+# Set max message size to 500MB (500 * 1024 * 1024)
+MAX_MESSAGE_LENGTH = 500 * 1024 * 1024
 
 
 parser = Parser()

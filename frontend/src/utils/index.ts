@@ -29,16 +29,16 @@ export function kbFileTypeVerification(file) {
     MessagePlugin.error("文件类型错误！");
     return true;
   }
-  if (
-    (type == "pdf" || type == "docx" || type == "doc") &&
-    file.size > 31457280
-  ) {
-    MessagePlugin.error("pdf/doc文件不能超过30M！");
-    return true;
-  }
-  if ((type == "txt" || type == "md") && file.size > 31457280) {
-    MessagePlugin.error("txt/md文件不能超过30M！");
-    return true;
-  }
+  // if (
+  //   (type == "pdf" || type == "docx" || type == "doc") &&
+  //   file.size > 31457280
+  // ) {
+  //   MessagePlugin.error("pdf/doc文件不能超过30M！");
+  //   return true;
+  // }
+  // if ((type == "txt" || type == "md") && file.size > 31457280) {
+  //   MessagePlugin.error("txt/md文件不能超过30M！");
+  //   return true;
+  // }
   return false
 }

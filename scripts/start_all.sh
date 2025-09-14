@@ -29,6 +29,8 @@ show_help() {
     echo "  -c, --check    检查环境并诊断问题"
     echo "  -r, --restart  重新构建并重启指定容器"
     echo "  -l, --list     列出所有正在运行的容器"
+    echo "  -p, --pull     拉取最新的Docker镜像"
+    echo "  --no-pull      启动时不拉取镜像（默认会拉取）"
     echo "  -v, --version  显示版本信息"
     exit 0
 }
@@ -333,7 +335,15 @@ start_docker() {
     # 启动基本服务
     log_info "启动核心服务容器..."
 	# 统一通过已检测到的 Compose 命令启动
-	PLATFORM=$PLATFORM "$DOCKER_COMPOSE_BIN" $DOCKER_COMPOSE_SUBCMD up --build -d
+	if [ "$NO_PULL" = true ]; then
+		# 不拉取镜像，使用本地镜像
+		log_info "跳过镜像拉取，使用本地镜像..."
+		PLATFORM=$PLATFORM "$DOCKER_COMPOSE_BIN" $DOCKER_COMPOSE_SUBCMD up --build -d
+	else
+		# 拉取最新镜像
+		log_info "拉取最新镜像..."
+		PLATFORM=$PLATFORM "$DOCKER_COMPOSE_BIN" $DOCKER_COMPOSE_SUBCMD up --build --pull always -d
+	fi
     if [ $? -ne 0 ]; then
         log_error "Docker容器启动失败"
         return 1
@@ -389,6 +399,45 @@ list_containers() {
     # 列出所有容器
     echo -e "${BLUE}当前正在运行的容器:${NC}"
 	"$DOCKER_COMPOSE_BIN" $DOCKER_COMPOSE_SUBCMD ps --services | sort
+    
+    return 0
+}
+
+# 拉取最新的Docker镜像
+pull_images() {
+    log_info "正在拉取最新的Docker镜像..."
+    
+    # 检查Docker环境
+    check_docker
+    if [ $? -ne 0 ]; then
+        return 1
+    fi
+    
+    # 检查.env文件
+    check_env_file
+    
+    # 读取.env文件
+    source "$PROJECT_ROOT/.env"
+    storage_type=${STORAGE_TYPE:-local}
+    
+    check_platform
+    
+    # 进入项目根目录再执行docker-compose命令
+    cd "$PROJECT_ROOT"
+    
+    # 拉取所有镜像
+    log_info "拉取所有服务的最新镜像..."
+	PLATFORM=$PLATFORM "$DOCKER_COMPOSE_BIN" $DOCKER_COMPOSE_SUBCMD pull
+    if [ $? -ne 0 ]; then
+        log_error "镜像拉取失败"
+        return 1
+    fi
+    
+    log_success "所有镜像已成功拉取到最新版本"
+    
+    # 显示拉取的镜像信息
+    log_info "已拉取的镜像:"
+    docker images --format "table {{.Repository}}\t{{.Tag}}\t{{.CreatedAt}}\t{{.Size}}" | head -10
     
     return 0
 }
@@ -523,6 +572,8 @@ STOP_SERVICES=false
 CHECK_ENVIRONMENT=false
 LIST_CONTAINERS=false
 RESTART_CONTAINER=false
+PULL_IMAGES=false
+NO_PULL=false
 CONTAINER_NAME=""
 
 # 没有参数时默认启动所有服务
@@ -548,6 +599,12 @@ while [ "$1" != "" ]; do
                             ;;
         -l | --list )       LIST_CONTAINERS=true
                             ;;
+        -p | --pull )       PULL_IMAGES=true
+                            ;;
+        --no-pull )         NO_PULL=true
+                            START_OLLAMA=true
+                            START_DOCKER=true
+                            ;;
         -r | --restart )    RESTART_CONTAINER=true
                             CONTAINER_NAME="$2"
                             shift
@@ -570,6 +627,12 @@ fi
 # 列出所有容器
 if [ "$LIST_CONTAINERS" = true ]; then
     list_containers
+    exit $?
+fi
+
+# 拉取最新镜像
+if [ "$PULL_IMAGES" = true ]; then
+    pull_images
     exit $?
 fi
 
@@ -640,7 +703,7 @@ else
     if [ "$START_OLLAMA" = true ] && [ "$START_DOCKER" = true ]; then
         if [ $OLLAMA_RESULT -eq 0 ] && [ $DOCKER_RESULT -eq 0 ]; then
             log_success "所有服务启动完成，可通过以下地址访问:"
-            echo -e "${GREEN}  - 前端界面: http://localhost${NC}"
+            echo -e "${GREEN}  - 前端界面: http://localhost:${FRONTEND_PORT:-80}${NC}"
             echo -e "${GREEN}  - API接口: http://localhost:8080${NC}"
             echo -e "${GREEN}  - Jaeger链路追踪: http://localhost:16686${NC}"
         else
@@ -651,7 +714,7 @@ else
         echo -e "${GREEN}  - Ollama API: http://localhost:$OLLAMA_PORT${NC}"
     elif [ "$START_DOCKER" = true ] && [ $DOCKER_RESULT -eq 0 ]; then
         log_success "Docker容器启动完成，可通过以下地址访问:"
-        echo -e "${GREEN}  - 前端界面: http://localhost${NC}"
+        echo -e "${GREEN}  - 前端界面: http://localhost:${FRONTEND_PORT:-80}${NC}"
         echo -e "${GREEN}  - API接口: http://localhost:8080${NC}"
         echo -e "${GREEN}  - Jaeger链路追踪: http://localhost:16686${NC}"
     fi

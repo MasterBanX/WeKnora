@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	maxMessageSize = 50 * 1024 * 1024 // 50MB
+	maxMessageSize = 500 * 1024 * 1024 // 500MB
 )
 
 var (
