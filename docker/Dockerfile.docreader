@@ -26,22 +26,31 @@ RUN apt-get update && apt-get install -y \
     && rm -rf /var/lib/apt/lists/*
 
 # 检查是否存在本地protoc安装包，如果存在则离线安装，否则在线安装,其他安装包按需求添加
+ARG TARGETARCH
 COPY packages/ /app/packages/
 RUN echo "检查本地protoc安装包..." && \
-    if [ -f "/app/packages/protoc-3.19.4-linux-x86_64.zip" ]; then \
+    # 根据目标架构选择正确的protoc包名
+    case ${TARGETARCH} in \
+        "amd64") PROTOC_ARCH="x86_64" ;; \
+        "arm64") PROTOC_ARCH="aarch_64" ;; \
+        "arm") PROTOC_ARCH="arm" ;; \
+        *) echo "Unsupported architecture for protoc: ${TARGETARCH}" && exit 1 ;; \
+    esac && \
+    PROTOC_PACKAGE="protoc-3.19.4-linux-${PROTOC_ARCH}.zip" && \
+    if [ -f "/app/packages/${PROTOC_PACKAGE}" ]; then \
         echo "发现本地protoc安装包，将进行离线安装"; \
         # 离线安装：使用本地包（精确路径避免歧义）
-        cp /app/packages/protoc-*.zip /app/ && \
-        unzip -o /app/protoc-*.zip -d /usr/local && \
+        cp /app/packages/${PROTOC_PACKAGE} /app/ && \
+        unzip -o /app/${PROTOC_PACKAGE} -d /usr/local && \
         chmod +x /usr/local/bin/protoc && \
-        rm -f /app/protoc-*.zip; \
+        rm -f /app/${PROTOC_PACKAGE}; \
     else \
         echo "未发现本地protoc安装包，将进行在线安装"; \
         # 在线安装：从网络下载
-        curl -LO https://github.com/protocolbuffers/protobuf/releases/download/v3.19.4/protoc-3.19.4-linux-x86_64.zip && \
-        unzip -o protoc-3.19.4-linux-x86_64.zip -d /usr/local && \
+        curl -LO https://github.com/protocolbuffers/protobuf/releases/download/v3.19.4/${PROTOC_PACKAGE} && \
+        unzip -o ${PROTOC_PACKAGE} -d /usr/local && \
         chmod +x /usr/local/bin/protoc && \
-        rm -f protoc-3.19.4-linux-x86_64.zip; \
+        rm -f ${PROTOC_PACKAGE}; \
     fi
 
 # 复制依赖文件
@@ -50,22 +59,33 @@ COPY services/docreader/requirements.txt .
 # 安装依赖
 RUN pip cache purge && pip install --no-cache-dir -r requirements.txt -i https://pypi.tuna.tsinghua.edu.cn/simple
 
-# 预下载 PP-OCRv5 模型
-RUN mkdir -p /root/.paddlex/official_models && \
-    wget https://paddle-model-ecology.bj.bcebos.com/paddlex/official_inference_model/paddle3.0.0/PP-OCRv5_server_det_infer.tar \
-        -O /root/.paddlex/official_models/PP-OCRv5_server_det_infer.tar && \
-    wget https://paddle-model-ecology.bj.bcebos.com/paddlex/official_inference_model/paddle3.0.0/PP-OCRv5_server_rec_infer.tar \
-        -O /root/.paddlex/official_models/PP-OCRv5_server_rec_infer.tar && \
-    tar -xf /root/.paddlex/official_models/PP-OCRv5_server_det_infer.tar -C /root/.paddlex/official_models/ && \
-    tar -xf /root/.paddlex/official_models/PP-OCRv5_server_rec_infer.tar -C /root/.paddlex/official_models/ && \
-    rm -rf /root/.paddlex/official_models/PP-OCRv5_server_det_infer.tar /root/.paddlex/official_models/PP-OCRv5_server_rec_infer.tar
+# 预下载 PP-OCRv4 模型
+RUN mkdir -p /root/.paddleocr/whl/det/ch && \
+    mkdir -p /root/.paddleocr/whl/rec/ch && \
+    mkdir -p /root/.paddleocr/whl/cls/ch && \
+    # 下载检测模型
+    wget https://paddleocr.bj.bcebos.com/PP-OCRv4/chinese/ch_PP-OCRv4_det_infer.tar \
+        -O /root/.paddleocr/whl/det/ch/ch_PP-OCRv4_det_infer.tar && \
+    tar -xf /root/.paddleocr/whl/det/ch/ch_PP-OCRv4_det_infer.tar -C /root/.paddleocr/whl/det/ch/ && \
+    # 下载识别模型
+    wget https://paddleocr.bj.bcebos.com/PP-OCRv4/chinese/ch_PP-OCRv4_rec_infer.tar \
+        -O /root/.paddleocr/whl/rec/ch/ch_PP-OCRv4_rec_infer.tar && \
+    tar -xf /root/.paddleocr/whl/rec/ch/ch_PP-OCRv4_rec_infer.tar -C /root/.paddleocr/whl/rec/ch/ && \
+    # 下载文本方向分类模型（用于判断文本是否需要旋转）
+    wget https://paddleocr.bj.bcebos.com/dygraph_v2.0/ch/ch_ppocr_mobile_v2.0_cls_infer.tar \
+        -O /root/.paddleocr/whl/cls/ch_ppocr_mobile_v2.0_cls_infer.tar && \
+    tar -xf /root/.paddleocr/whl/cls/ch_ppocr_mobile_v2.0_cls_infer.tar -C /root/.paddleocr/whl/cls/ && \
+    # 清理压缩包
+    rm -f /root/.paddleocr/whl/det/ch/ch_PP-OCRv4_det_infer.tar && \
+    rm -f /root/.paddleocr/whl/rec/ch/ch_PP-OCRv4_rec_infer.tar && \
+    rm -f /root/.paddleocr/whl/cls/ch_ppocr_mobile_v2.0_cls_infer.tar
 
 # 复制源代码和生成脚本
 COPY services/docreader/src/ /app/src/
 COPY services/docreader/scripts/ /app/scripts/
 
 # 确保模型目录存在
-RUN ls -la /root/.paddlex/official_models
+RUN ls -la /root/.paddleocr/whl/
 
 # 生成 protobuf 代码
 RUN chmod +x /app/scripts/generate_proto.sh && bash /app/scripts/generate_proto.sh
@@ -91,7 +111,6 @@ RUN apt-get update && apt-get install -y \
     libgl1 \
     libglib2.0-0 \
     antiword \
-    supervisor \
     vim \
     tar \
     dpkg \
@@ -103,46 +122,39 @@ RUN apt-get update && apt-get install -y \
     libglu1-mesa \
     libsm6 \
     libreoffice \
+    curl \
     && rm -rf /var/lib/apt/lists/*
 
-# # 下载并安装 LibreOffice（区分架构）
-# RUN mkdir -p /tmp/libreoffice && cd /tmp/libreoffice && \
-#     if [ "$(uname -m)" = "x86_64" ]; then \
-#         wget https://mirrors.tuna.tsinghua.edu.cn/libreoffice/libreoffice/stable/25.2.5/deb/x86_64/LibreOffice_25.2.5_Linux_x86-64_deb.tar.gz && \
-#         tar -xzf LibreOffice_25.2.5_Linux_x86-64_deb.tar.gz && \
-#         cd LibreOffice_25.2.5.2_Linux_x86-64_deb/DEBS && dpkg -i *.deb; \
-#     elif [ "$(uname -m)" = "aarch64" ] || [ "$(uname -m)" = "arm64" ]; then \
-#         wget https://mirrors.aliyun.com/libreoffice/testing/25.8.0/deb/aarch64/LibreOffice_25.8.0.3_Linux_aarch64_deb.tar.gz && \
-#         tar -xzf LibreOffice_25.8.0.3_Linux_aarch64_deb.tar.gz && \
-#         cd LibreOffice_25.8.0.3_Linux_aarch64_deb/DEBS && dpkg -i *.deb; \
-#     else \
-#         echo "Unsupported architecture: $(uname -m)" && exit 1; \
-#     fi && \
-#     cd / && rm -rf /tmp/libreoffice
-
-# 设置 LibreOffice 环境变量
-# RUN echo 'export LIBREOFFICE_PATH=/opt/libreoffice25.2/program/soffice' >> /etc/environment;
+# 安装 grpc_health_probe
+ARG TARGETARCH
+RUN GRPC_HEALTH_PROBE_VERSION=v0.4.24 && \
+    # 根据目标架构选择正确的二进制文件
+    case ${TARGETARCH} in \
+        "amd64") ARCH="amd64" ;; \
+        "arm64") ARCH="arm64" ;; \
+        "arm") ARCH="arm" ;; \
+        *) echo "Unsupported architecture: ${TARGETARCH}" && exit 1 ;; \
+    esac && \
+    wget -qO/bin/grpc_health_probe https://github.com/grpc-ecosystem/grpc-health-probe/releases/download/${GRPC_HEALTH_PROBE_VERSION}/grpc_health_probe-linux-${ARCH} && \
+    chmod +x /bin/grpc_health_probe
     
 # 从构建阶段复制已安装的依赖和生成的代码
 COPY --from=builder /usr/local/lib/python3.10/site-packages /usr/local/lib/python3.10/site-packages
 COPY --from=builder /usr/local/bin /usr/local/bin
-COPY --from=builder /root/.paddlex/official_models /root/.paddlex/official_models
-COPY --from=builder /app/src /app/src
+COPY --from=builder /root/.paddleocr /root/.paddleocr
 
 # 安装 Playwright 浏览器
 RUN python -m playwright install webkit
 RUN python -m playwright install-deps webkit
 
+COPY --from=builder /app/src /app/src
+
 # 设置 Python 路径
 ENV PYTHONPATH=/app/src
 RUN cd /app/src && python -m download_deps
 
-# 创建supervisor配置
-RUN mkdir -p /etc/supervisor/conf.d
-COPY services/docreader/supervisord.conf /etc/supervisor/conf.d/supervisord.conf
-
 # 暴露 gRPC 端口
 EXPOSE 50051
 
-# 使用supervisor启动服务
-CMD ["supervisord", "-c", "/etc/supervisor/conf.d/supervisord.conf"]
+# 直接运行 Python 服务（日志输出到 stdout/stderr）
+CMD ["python", "/app/src/server/server.py"]
